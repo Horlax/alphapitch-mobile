@@ -39,9 +39,9 @@ AlphaPitch uses the Android Firebase Cloud Messaging token from Expo Notificatio
 
 ### Deployment
 
-1. In the existing Firebase project, register Android package `com.horlax.alphapitch` if it is missing. Use that app's `google-services.json` as a **Secret** environment variable of type **File** named `GOOGLE_SERVICES_JSON` in the Expo project's **production** environment. For local Android development, set `GOOGLE_SERVICES_JSON` to the path of that file.
+1. In Firebase project `alphapitch-7c428`, register Android package `com.horlax.alphapitch` if it is missing. Use that app's `google-services.json` as a **Secret** environment variable of type **File** named `GOOGLE_SERVICES_JSON` in the Expo project's **production** environment. For local Android development, set `GOOGLE_SERVICES_JSON` to the path of that file.
 2. Apply the additive migration in `supabase/migrations` to the production Supabase project used by the Railway service. Only the backend service role can access the three push tables and their functions.
-3. Set `FIREBASE_PROJECT_ID` and a sealed `FIREBASE_SERVICE_ACCOUNT_JSON` on the existing Railway service. Use a Firebase Cloud Messaging service account with message-send access to that project. The service-account JSON belongs in Railway's secured variables.
+3. Set `FIREBASE_PROJECT_ID=alphapitch-7c428` and a sealed `FIREBASE_SERVICE_ACCOUNT_JSON` on the existing Railway service. Use a Firebase Cloud Messaging service account with message-send access to that project. The service-account JSON belongs in Railway's secured variables.
 4. Retrieve the current source of the existing Railway function. Run `node railway/prepare-function.mjs <deployed-function.ts> <output.ts>`, review the generated source, and update that function. The integration adds a push endpoint and runs alongside the existing alert scan.
 5. Run the **AlphaPitch Android APK** workflow on `main` with **Submit the signed APK** selected. It uses the configured Free plan checks, version increment and existing Expo-managed signing credentials.
 
