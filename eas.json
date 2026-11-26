@@ -1,0 +1,18 @@
+{
+  "cli": {
+    "version": ">= 27.11.0",
+    "requireCommit": true,
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "android-apk": {
+      "distribution": "internal",
+      "credentialsSource": "remote",
+      "node": "24.22.3",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "apk"
+      }
+    }
+  }
+}

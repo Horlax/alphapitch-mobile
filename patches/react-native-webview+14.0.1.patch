@@ -1,0 +1,100 @@
+diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
+index 80c6803..1494e9f 100644
+--- a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
++++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
+@@ -65,6 +65,8 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+      */
+     protected boolean injectedJavaScriptForMainFrameOnly = true;
+     protected boolean injectedJavaScriptBeforeContentLoadedForMainFrameOnly = true;
++    @Nullable androidx.webkit.ScriptHandler alphaPitchDocumentScript;
++    boolean requiresAlphaPitchDocumentScript;
+ 
+     protected boolean messagingEnabled = false;
+     protected @Nullable
+@@ -253,21 +255,18 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+             this.bridgeListener = new WebViewCompat.WebMessageListener() {
+               @Override
+               public void onPostMessage(@NonNull WebView view, @NonNull WebMessageCompat message, @NonNull Uri sourceOrigin, boolean isMainFrame, @NonNull JavaScriptReplyProxy replyProxy) {
+-                RNCWebView.this.onMessage(message.getData(), sourceOrigin.toString());
++                if (isMainFrame && RNCWebViewManagerImpl.ALPHAPITCH_ORIGIN.equals(sourceOrigin.toString())) {
++                  RNCWebView.this.onMessage(message.getData(), sourceOrigin.toString());
++                }
+               }
+             };
+             WebViewCompat.addWebMessageListener(
+               webView,
+               JAVASCRIPT_INTERFACE,
+-              Set.of("*"),
++              Set.of(RNCWebViewManagerImpl.ALPHAPITCH_ORIGIN),
+               this.bridgeListener
+             );
+           }
+-        } else {
+-          if (fallbackBridge == null) {
+-            fallbackBridge = new RNCWebViewBridge(webView);
+-            addJavascriptInterface(fallbackBridge, JAVASCRIPT_INTERFACE);
+-          }
+         }
+         injectJavascriptObject();
+     }
+diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
+index 209b855..ad5003f 100644
+--- a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
++++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
+@@ -135,6 +135,9 @@ public class RNCWebViewClient extends WebViewClient {
+     @Override
+     public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+         final String url = request.getUrl().toString();
++        if (!request.isForMainFrame()) {
++            return !"https".equals(request.getUrl().getScheme()) && !"about:blank".equals(url);
++        }
+         return this.shouldOverrideUrlLoading(view, url);
+     }
+ 
+diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
+index f83033b..7159fb2 100644
+--- a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
++++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
+@@ -16,6 +16,7 @@ import android.webkit.DownloadListener
+ import android.webkit.WebSettings
+ import android.webkit.WebView
+ import androidx.webkit.WebSettingsCompat
++import androidx.webkit.WebViewCompat
+ import androidx.webkit.WebViewFeature
+ import com.facebook.react.bridge.ReadableArray
+ import com.facebook.react.bridge.ReadableMap
+@@ -384,6 +385,13 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+ 
+     private fun loadSource(viewWrapper: RNCWebViewWrapper, source: ReadableMap?) {
+         val view = viewWrapper.webView
++        // The page reads its session from localStorage in its first inline script.
++        // Never load the website through the late-injection fallback.
++        if (view.requiresAlphaPitchDocumentScript && view.alphaPitchDocumentScript == null) {
++            view.loadUrl(BLANK_URL)
++            return
++        }
++
+         if (source != null) {
+             if (source.hasKey("html")) {
+                 val html = source.getString("html")
+@@ -494,7 +502,19 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+ 
+     fun setInjectedJavaScriptBeforeContentLoaded(viewWrapper: RNCWebViewWrapper, value: String?) {
+         val view = viewWrapper.webView
+-        view.injectedJSBeforeContentLoaded = value
++        view.alphaPitchDocumentScript?.remove()
++        view.alphaPitchDocumentScript = null
++        view.requiresAlphaPitchDocumentScript = value != null
++        if (value != null &&
++            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
++            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
++        ) {
++            view.alphaPitchDocumentScript = WebViewCompat.addDocumentStartJavaScript(
++                view,
++                value,
++                setOf(ALPHAPITCH_ORIGIN)
++            )
++        }
+     }
+ 
+     fun setInjectedJavaScriptForMainFrameOnly(viewWrapper: RNCWebViewWrapper, value: Boolean) {
