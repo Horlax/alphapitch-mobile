@@ -1,0 +1,76 @@
+name: AlphaPitch Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      submit_build:
+        description: Submit the signed APK after checking Expo's free allowance
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alphapitch-android
+  cancel-in-progress: false
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.3
+      - name: Install the locked app dependencies and EAS CLI
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/alphapitch-eas" --no-audit --no-fund eas-cli@27.11.0
+
+      - name: Verify the Expo project and free Android allowance
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          NO_COLOR: 1
+        run: |
+          test -n "$EXPO_TOKEN" || { echo "The EXPO_TOKEN repository secret is missing."; exit 1; }
+          eas="$RUNNER_TEMP/alphapitch-eas/node_modules/.bin/eas"
+
+          if node -e 'process.exit(require("./app.json").expo.extra?.eas?.projectId ? 0 : 1)'; then
+            "$eas" project:info | tee "$RUNNER_TEMP/alphapitch-project.txt"
+            grep -Eq '^fullName[[:space:]]+@horlax/alphapitch$' "$RUNNER_TEMP/alphapitch-project.txt"
+          else
+            # Without --force, --account or an ID, the CLI only reports an existing project.
+            if "$eas" project:init --non-interactive --no-icon > "$RUNNER_TEMP/alphapitch-project.txt" 2>&1; then
+              echo "Expected the unlinked project lookup to require explicit linking."
+              exit 1
+            fi
+            grep -Eo 'Existing project found: @horlax/alphapitch \(ID: [0-9a-f-]{36}\)' "$RUNNER_TEMP/alphapitch-project.txt" ||
+              { echo "Could not look up the existing @horlax/alphapitch project. Check project access and slug."; exit 1; }
+          fi
+
+          "$eas" account:usage horlax --json > "$RUNNER_TEMP/alphapitch-usage.json"
+          node - "$RUNNER_TEMP/alphapitch-usage.json" <<'JS'
+          const fs = require('node:fs');
+          const usage = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const allowance = usage.builds?.android?.plan;
+          if (usage.account?.name !== 'horlax' || usage.account?.plan?.toLowerCase() !== 'free' ||
+              !Number.isInteger(allowance?.limit) || !Number.isInteger(allowance?.used) ||
+              allowance.used < 0 || allowance.limit - allowance.used < 1) {
+            throw new Error('Could not verify an available Android build on the horlax Free plan.');
+          }
+          console.log(`Expo Free plan: ${allowance.limit - allowance.used} Android builds remaining.`);
+          JS
+
+      - name: Submit the Android APK build
+        if: inputs.submit_build
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          node -e 'if (!require("./app.json").expo.extra?.eas?.projectId) throw new Error("Commit the verified EAS project ID before submitting.");'
+          "$RUNNER_TEMP/alphapitch-eas/node_modules/.bin/eas" build \
+            --platform android --profile android-apk --non-interactive --freeze-credentials --no-wait
