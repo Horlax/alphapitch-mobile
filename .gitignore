@@ -8,3 +8,5 @@ ios/
 *.keystore
 credentials.json
 .env*
+google-services.json
+firebase-service-account*.json

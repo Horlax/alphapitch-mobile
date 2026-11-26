@@ -22,6 +22,8 @@ import type { WebViewMessageEvent } from 'react-native-webview';
 
 import { BACKUP_NAME, createSiteScript, isSiteUrl, isStoredSession, MAX_BACKUP_SIZE, SITE_ORIGIN, SITE_URL } from './siteBridge';
 
+import { usePushAlerts } from './usePushAlerts';
+
 const background = '#0b1016';
 const accent = '#73e6bb';
 const secureSessionKey = 'alphapitch.web-session';
@@ -54,6 +56,7 @@ function AlphaPitch() {
   const [loading, setLoading] = useState(true);
   const [documentLoaded, setDocumentLoaded] = useState(false);
   const [error, setError] = useState<string>();
+  const pushAlerts = usePushAlerts(session);
   const injectedScript = useMemo(() => createSiteScript(session ?? null), [session]);
 
   useEffect(() => {
@@ -236,6 +239,37 @@ function AlphaPitch() {
           onRenderProcessGone={() => setError('The page closed unexpectedly. Try opening it again.')}
         />
       )}
+      {pushAlerts.signedIn && !loading && !error && (
+        <View style={styles.alertPreferences}>
+          <View style={styles.alertActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: pushAlerts.busy }}
+              disabled={pushAlerts.busy}
+              onPress={pushAlerts.toggle}
+              style={styles.alertButton}
+            >
+              <Text style={styles.alertButtonLabel}>
+                {pushAlerts.enabled ? 'Turn off Android alerts' : 'Turn on Android alerts'}
+              </Text>
+            </Pressable>
+            {pushAlerts.enabled && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: pushAlerts.busy }}
+                disabled={pushAlerts.busy}
+                onPress={pushAlerts.test}
+                style={styles.alertButton}
+              >
+                <Text style={styles.alertButtonLabel}>Send test alert</Text>
+              </Pressable>
+            )}
+          </View>
+          {pushAlerts.message && (
+            <Text accessibilityLiveRegion="polite" style={styles.alertMessage}>{pushAlerts.message}</Text>
+          )}
+        </View>
+      )}
       {(loading || error) && (
         <View style={styles.panel} accessibilityLiveRegion="polite">
           <Image source={require('../assets/splash.png')} style={styles.mark} accessibilityIgnoresInvertColors />
@@ -256,6 +290,15 @@ function AlphaPitch() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: background },
+  alertPreferences: {
+    borderTopColor: '#263b45',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
+  alertActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
+  alertButton: { justifyContent: 'center', minHeight: 44, paddingHorizontal: 6 },
+  alertButtonLabel: { color: accent, fontWeight: '600' },
+  alertMessage: { color: '#eaf1f5', paddingBottom: 10, paddingHorizontal: 6 },
   panel: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

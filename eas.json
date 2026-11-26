@@ -12,7 +12,8 @@
       "autoIncrement": true,
       "android": {
         "buildType": "apk"
-      }
+      },
+      "environment": "production"
     }
   }
 }

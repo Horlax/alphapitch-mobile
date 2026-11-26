@@ -72,5 +72,14 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           node -e 'if (!require("./app.json").expo.extra?.eas?.projectId) throw new Error("Commit the verified EAS project ID before submitting.");'
-          "$RUNNER_TEMP/alphapitch-eas/node_modules/.bin/eas" build \
+          eas="$RUNNER_TEMP/alphapitch-eas/node_modules/.bin/eas"
+          NO_COLOR=1 "$eas" env:list production --format long > "$RUNNER_TEMP/alphapitch-env.txt"
+          awk '
+            $1 == "Name" { target = ($2 == "GOOGLE_SERVICES_JSON"); secret = 0 }
+            target && $1 == "Visibility" { secret = (toupper($2) == "SECRET") }
+            target && secret && $1 == "type" && $2 == "file" { found = 1 }
+            END { exit !found }
+          ' "$RUNNER_TEMP/alphapitch-env.txt" ||
+            { echo "Add GOOGLE_SERVICES_JSON as an EAS production Secret File variable before submitting."; exit 1; }
+          "$eas" build \
             --platform android --profile android-apk --non-interactive --freeze-credentials --no-wait

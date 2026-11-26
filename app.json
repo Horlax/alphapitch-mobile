@@ -29,7 +29,15 @@
         }
       ],
       "expo-status-bar",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "early-projects",
+          "icon": "./assets/notification-icon.png",
+          "color": "#73e6bb"
+        }
+      ]
     ],
     "extra": {
       "eas": {
