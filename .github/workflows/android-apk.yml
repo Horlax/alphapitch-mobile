@@ -83,3 +83,92 @@ jobs:
             { echo "Add GOOGLE_SERVICES_JSON as an EAS production Secret File variable before submitting."; exit 1; }
           "$eas" build \
             --platform android --profile android-apk --non-interactive --freeze-credentials --no-wait
+
+  firebase-setup:
+    if: github.ref == 'refs/heads/android-push-notifications' && !inputs.submit_build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.3
+      - name: Install Expo and Firebase CLIs
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/alphapitch-tools" --no-audit --no-fund \
+            eas-cli@27.11.0 firebase-tools@15.37.0
+
+      - name: Check for an existing Expo production configuration
+        id: firebase-config
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          NO_COLOR: 1
+        run: |
+          test -n "$EXPO_TOKEN" || { echo "The EXPO_TOKEN repository secret is missing."; exit 1; }
+          eas="$RUNNER_TEMP/alphapitch-tools/node_modules/.bin/eas"
+          "$eas" project:info > "$RUNNER_TEMP/alphapitch-project.txt"
+          grep -Eq '^fullName[[:space:]]+@horlax/alphapitch$' "$RUNNER_TEMP/alphapitch-project.txt"
+          grep -Eq '^ID[[:space:]]+0fbc2ad1-9114-4cbd-8d24-ec19a03186a2$' "$RUNNER_TEMP/alphapitch-project.txt"
+          "$eas" env:list production --format long > "$RUNNER_TEMP/alphapitch-env.txt"
+          if grep -Eq '^Name[[:space:]]+GOOGLE_SERVICES_JSON$' "$RUNNER_TEMP/alphapitch-env.txt"; then
+            echo "Expo already has GOOGLE_SERVICES_JSON. The existing value was kept."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Register or reuse the Firebase Android app
+        if: steps.firebase-config.outputs.needed == 'true'
+        env:
+          FIREBASE_SETUP_JSON: ${{ secrets.FIREBASE_SETUP_JSON }}
+        run: |
+          test -n "$FIREBASE_SETUP_JSON" || { echo "The FIREBASE_SETUP_JSON repository secret is missing."; exit 1; }
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/alphapitch-firebase.XXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          export GOOGLE_APPLICATION_CREDENTIALS="$work/service-account.json"
+          printf '%s' "$FIREBASE_SETUP_JSON" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          unset FIREBASE_SETUP_JSON
+          node -e 'const c = require(process.env.GOOGLE_APPLICATION_CREDENTIALS); if (c.type !== "service_account" || c.project_id !== "alphapitch-7c428") throw Error("Use a setup service account in alphapitch-7c428.");'
+          firebase="$RUNNER_TEMP/alphapitch-tools/node_modules/.bin/firebase"
+
+          cd "$work"
+          "$firebase" apps:list ANDROID --project alphapitch-7c428 --non-interactive --json > apps.json 2> firebase-errors.txt ||
+            { echo "Firebase could not list Android apps. Check the setup service account permissions."; exit 1; }
+          app_id="$(node -e '
+            const { status, result } = require("./apps.json");
+            if (status !== "success" || !Array.isArray(result)) throw Error("Unexpected Firebase app list.");
+            const matches = result.filter(app => app.packageName === "com.horlax.alphapitch");
+            if (matches.length > 1 || (matches.length && !matches[0].appId)) throw Error("Unable to identify the Android app.");
+            if (matches.length === 1) process.stdout.write(matches[0].appId);
+          ')"
+          if [ -z "$app_id" ]; then
+            "$firebase" apps:create ANDROID AlphaPitch --package-name com.horlax.alphapitch \
+              --project alphapitch-7c428 --non-interactive --json > created.json 2> firebase-errors.txt ||
+              { echo "Firebase could not register the Android app. Check app creation permissions."; exit 1; }
+            app_id="$(node -e '
+              const { status, result } = require("./created.json");
+              if (status !== "success" || !result?.appId) throw Error("Firebase did not return an Android app ID.");
+              process.stdout.write(result.appId);
+            ')"
+            echo "Registered com.horlax.alphapitch in Firebase."
+          else
+            echo "Reused the existing com.horlax.alphapitch registration."
+          fi
+          "$firebase" apps:sdkconfig ANDROID "$app_id" --project alphapitch-7c428 --non-interactive \
+            --out "$RUNNER_TEMP/google-services.json" > firebase-output.txt 2> firebase-errors.txt ||
+            { echo "Firebase could not retrieve the Android app configuration."; exit 1; }
+
+      - name: Verify and store the Android config in Expo
+        if: steps.firebase-config.outputs.needed == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          config="$RUNNER_TEMP/google-services.json"
+          trap 'rm -f -- "$config"' EXIT
+          GOOGLE_SERVICES_JSON="$config" EXPO_OFFLINE=1 ./node_modules/.bin/expo config --type public --json > /dev/null
+          "$RUNNER_TEMP/alphapitch-tools/node_modules/.bin/eas" env:create production \
+            --name GOOGLE_SERVICES_JSON --value "$config" --type file --visibility secret --non-interactive
