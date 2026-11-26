@@ -52,7 +52,7 @@ index 209b855..ad5003f 100644
      }
  
 diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
-index f83033b..7159fb2 100644
+index f83033b..862b5f2 100644
 --- a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 +++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 @@ -16,6 +16,7 @@ import android.webkit.DownloadListener
@@ -63,7 +63,15 @@ index f83033b..7159fb2 100644
  import androidx.webkit.WebViewFeature
  import com.facebook.react.bridge.ReadableArray
  import com.facebook.react.bridge.ReadableMap
-@@ -384,6 +385,13 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -34,6 +35,7 @@ val invalidCharRegex = "[\\\\/%\"]".toRegex()
+ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+     companion object {
+         const val NAME = "RNCWebView"
++        const val ALPHAPITCH_ORIGIN = "https://alphapitch-web-production.up.railway.app"
+     }
+ 
+     private val TAG = "RNCWebViewManagerImpl"
+@@ -384,6 +386,13 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
  
      private fun loadSource(viewWrapper: RNCWebViewWrapper, source: ReadableMap?) {
          val view = viewWrapper.webView
@@ -77,7 +85,7 @@ index f83033b..7159fb2 100644
          if (source != null) {
              if (source.hasKey("html")) {
                  val html = source.getString("html")
-@@ -494,7 +502,19 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -494,7 +503,19 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
  
      fun setInjectedJavaScriptBeforeContentLoaded(viewWrapper: RNCWebViewWrapper, value: String?) {
          val view = viewWrapper.webView
