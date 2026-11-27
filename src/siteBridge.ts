@@ -98,6 +98,20 @@ export function createSiteScript(initialSession: string | null): string {
           },
         });
       }
+      window.addEventListener('DOMContentLoaded', () => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-label', 'Android notification settings');
+        button.textContent = '⚙';
+        button.style.cssText = 'min-width:44px;min-height:44px;border:0;background:transparent;color:inherit;font-size:23px;cursor:pointer';
+        button.addEventListener('click', () => post('native-settings'));
+        const header = document.querySelector('header');
+        if (header) header.appendChild(button);
+        else {
+          button.style.cssText += ';position:fixed;right:8px;top:8px;z-index:9999;background:#152029;border-radius:12px;color:#73e6bb';
+          document.body.appendChild(button);
+        }
+      }, { once: true });
       post('ready');
     })();
     true;
