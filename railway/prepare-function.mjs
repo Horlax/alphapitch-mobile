@@ -1,7 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 
 const [input, output] = process.argv.slice(2);
-if (!input || !output || input === output) {
+if (process.argv.length !== 4 || !input || !output || input === output) {
   throw new Error('Usage: node railway/prepare-function.mjs <deployed-function.ts> <output.ts>');
 }
 
@@ -33,4 +34,20 @@ const configured = backend
 });
 ${scheduler}`);
 
-await writeFile(output, pushModule + '\n' + configured, { mode: 0o600 });
+const source = pushModule + '\n' + configured;
+const plainCommandSize = './run.sh '.length + Buffer.from(source).toString('base64').length;
+const maxCommandSize = 120_000;
+let deploymentSource = source;
+if (plainCommandSize > maxCommandSize) {
+  const gzip = gzipSync(source, { level: 9 }).toString('base64');
+  deploymentSource = `// AlphaPitch Railway source compressed to fit the runtime's argument limit.
+const compressed = Buffer.from('${gzip}', 'base64');
+const runtimeSource = new URL('./alphapitch-runtime.ts', import.meta.url);
+await Bun.write(runtimeSource, Bun.gunzipSync(compressed));
+await import(runtimeSource.href);
+`;
+}
+if (Buffer.from(deploymentSource).toString('base64').length + './run.sh '.length > maxCommandSize) {
+  throw new Error('The Railway start command exceeds the supported size.');
+}
+await writeFile(output, deploymentSource, { mode: 0o600 });
