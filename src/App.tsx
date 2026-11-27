@@ -11,6 +11,7 @@ import {
   BackHandler,
   Image,
   Linking,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -57,6 +58,7 @@ function AlphaPitch() {
   const [documentLoaded, setDocumentLoaded] = useState(false);
   const [error, setError] = useState<string>();
   const pushAlerts = usePushAlerts(session);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const injectedScript = useMemo(() => createSiteScript(session ?? null), [session]);
 
   useEffect(() => {
@@ -157,6 +159,9 @@ function AlphaPitch() {
     }
 
     switch (message?.type) {
+      case 'native-settings':
+        setSettingsOpen(true);
+        break;
       case 'ready':
         bridgeReady.current = true;
         if (documentLoaded) setLoading(false);
@@ -239,8 +244,15 @@ function AlphaPitch() {
           onRenderProcessGone={() => setError('The page closed unexpectedly. Try opening it again.')}
         />
       )}
-      {pushAlerts.signedIn && !loading && !error && (
-        <View style={styles.alertPreferences}>
+      <Modal visible={settingsOpen && !loading && !error} animationType="slide" onRequestClose={() => setSettingsOpen(false)}>
+        <SafeAreaView style={styles.settingsScreen}>
+          <View style={styles.settingsHeader}>
+            <Text style={styles.settingsTitle}>Settings</Text>
+            <Pressable accessibilityRole="button" onPress={() => setSettingsOpen(false)} style={styles.alertButton}><Text style={styles.alertButtonLabel}>Done</Text></Pressable>
+          </View>
+          <Text style={styles.settingsSection}>Notifications</Text>
+          {!pushAlerts.signedIn && <Text style={styles.alertMessage}>Sign in to manage Android alerts.</Text>}
+          {pushAlerts.signedIn && <View style={styles.alertPreferences}>
           <View style={styles.alertActions}>
             <Pressable
               accessibilityRole="button"
@@ -268,8 +280,9 @@ function AlphaPitch() {
           {pushAlerts.message && (
             <Text accessibilityLiveRegion="polite" style={styles.alertMessage}>{pushAlerts.message}</Text>
           )}
-        </View>
-      )}
+        </View>}
+        </SafeAreaView>
+      </Modal>
       {(loading || error) && (
         <View style={styles.panel} accessibilityLiveRegion="polite">
           <Image source={require('../assets/splash.png')} style={styles.mark} accessibilityIgnoresInvertColors />
@@ -290,6 +303,10 @@ function AlphaPitch() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: background },
+  settingsScreen: { flex: 1, backgroundColor: background, padding: 20 },
+  settingsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
+  settingsTitle: { color: '#eaf1f5', fontSize: 26, fontWeight: '700' },
+  settingsSection: { color: '#a3b4c1', fontSize: 15, marginBottom: 12 },
   alertPreferences: {
     borderTopColor: '#263b45',
     borderTopWidth: StyleSheet.hairlineWidth,
